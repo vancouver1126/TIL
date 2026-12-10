@@ -81,6 +81,33 @@ flowchart TD
 
 위 순서는 프로젝트 문서의 일차 제목과 학습 기록의 날짜를 바탕으로 구성하였다. 모든 개념이 해당 날짜에 처음 등장했다는 의미는 아니다. 이후 장은 의존 관계를 중심으로 재구성한다. 팀 원본은 [프로젝트 문서 디렉터리](https://github.com/cmj172033/Oz_codingSchool/tree/dev/docs)를 참고한다.
 
+### 1.4. 학습 로드맵과 실제 개발 프로세스
+
+학습 순서는 개념의 의존 관계를 따라 구성한 것이며 실제 개발은 요구사항에 따라 반복·병렬로 수행된다. AI 모델은 서비스 목적에 따라 선택하며 LLM은 필수 구성 요소가 아니다.
+
+~~~mermaid
+flowchart TD
+    P[문제 정의 및 요구사항] --> A[아키텍처 및 기술 선정]
+    A --> D[ERD · API 계약 · UI · 보안 설계]
+    D --> E[Git · 실행 환경 · 테스트 기반]
+    E --> F[Frontend]
+    E --> B[Backend]
+    E --> M[AI 모델 검증 및 서빙]
+    F --> I[통합 테스트]
+    B --> I
+    M --> I
+    I --> R[배포 및 운영]
+    R --> P
+~~~
+
+| 접근 | 주요 특징 | 적합한 상황 |
+|---|---|---|
+| Waterfall | 단계별 산출물과 순차적 진행 | 요구사항과 승인 절차가 명확한 경우 |
+| Agile | 작은 기능 단위로 반복 개발 및 피드백 | 요구사항 변화와 빠른 검증이 필요한 경우 |
+| API-first / Contract-first | 구현 전 API 요청·응답 계약을 합의 | 프론트와 백엔드의 병렬 개발 및 계약 검증 |
+
+위 접근들은 상호 배타적이지 않다. 의료·연구 시스템에서는 반복 개발 중에도 요구사항 추적, 데이터 무결성, 보안 및 검증 기록을 유지해야 한다.
+
 ## 2. 웹 통신: HTTP, API, REST, JSON
 
 ### 2.1. 목적과 기본 흐름
@@ -302,6 +329,21 @@ git push -u origin feat/mypage
 ```
 
 PR(Pull Request)은 변경 검토 및 병합 요청이다. `git fetch`는 원격 추적 정보를 갱신하고, `git pull`은 가져온 변경을 현재 브랜치에 통합한다. 같은 파일을 수정하더라도 다른 줄이면 자동 병합될 수 있지만 같은 함수의 의미가 충돌할 수 있으므로 통합 테스트가 필요하다. push 거절 시 강제 푸시하기 전에 `git remote -v`, `git status`, `git log`로 원인을 확인한다.
+
+### 4.4. 실제 협업과 API 계약을 먼저 확인하는 이유
+
+기존 HTML·JavaScript 템플릿이 제공된 교육용 프로젝트에서는 화면이 기대하는 URL, HTTP method, body 형식, Enum 값, 응답 구조를 먼저 확인한 뒤 백엔드를 구현하였다. 신규 프로젝트에서는 OpenAPI 계약과 Mock 응답을 먼저 설계하여 양쪽을 병렬 개발할 수 있다.
+
+공통 라우터·인증·스키마 등 의존성이 큰 기반 코드를 먼저 통합하고, 개별 기능은 작은 브랜치에서 구현 후 리뷰·테스트한다. 같은 파일을 수정하더라도 충돌이 반드시 생기는 것은 아니나 공통 import·함수·설정 변경은 사전에 조율한다. 병합 후 각자 최신 코드를 받아 의존성을 동기화하고 마이그레이션을 적용한다.
+
+~~~bash
+git switch dev
+git pull --ff-only origin dev
+uv sync
+uv run alembic upgrade head
+~~~
+
+SQLite 파일을 각 PC에서 생성하면 스키마와 코드가 같아도 데이터는 서로 다를 수 있다. Compose로 같은 버전의 MySQL을 실행하더라도 컨테이너 또는 볼륨이 각자 로컬에 있다면 DB 데이터는 자동으로 공유되지 않는다. 공통 테스트 데이터가 필요하면 비식별화한 seed 데이터 또는 별도의 접근 제어가 적용된 테스트 DB를 사용한다.
 
 ## 5. 프로젝트 계층과 Pydantic
 
@@ -543,6 +585,90 @@ async def get_db():
 
 비동기는 CPU 계산을 자동 병렬화하지 않는다. FastAPI는 일반 `def` 핸들러를 스레드풀에서 처리할 수 있으며, `async def` 안에서 blocking 함수를 직접 호출하면 이벤트 루프를 막을 수 있다. Python GIL의 효과는 런타임 빌드와 연산 구현에 따라 다르다. 무조건 async로 바꾸기보다 실제 라이브러리와 I/O 특성에 맞춘다. [FastAPI async/await](https://fastapi.tiangolo.com/async/), [SQLAlchemy async](https://docs.sqlalchemy.org/en/20/orm/extensions/asyncio.html)
 
+### 8.3. 코루틴, Event Loop 및 asyncio
+
+Coroutine(코루틴)은 실행을 중단하고 이후 재개할 수 있는 실행 단위이다. Python에서 일반적인 `async def` 코루틴 함수를 호출하면 코루틴 객체가 만들어지며, 이를 await하거나 이벤트 루프에 스케줄링해야 본문이 실행된다. Event Loop는 실행 가능한 작업을 관리하고 I/O 대기 중 다른 작업을 진행한다.
+
+~~~python
+import asyncio
+
+async def fetch_value(name: str) -> str:
+    await asyncio.sleep(1)  # 네트워크 I/O 대기를 모사
+    return name
+
+async def main():
+    result = await asyncio.gather(
+        fetch_value("A"),
+        fetch_value("B"),
+    )
+    print(result)  # ["A", "B"]
+
+if __name__ == "__main__":
+    asyncio.run(main())
+~~~
+
+두 작업이 각각 1초 동안 비동기 대기를 한다면 이상적인 경우 전체 대기 시간이 약 1초로 겹친다. 이는 실측 결과가 아니라 I/O 동시성을 설명하는 예시이다. `asyncio.run()`은 독립 스크립트의 이벤트 루프 진입점이며 이미 실행 중인 FastAPI 이벤트 루프 내부에서 다시 호출하지 않는다. `asyncio.gather()`는 여러 awaitable을 동시에 진행하고 결과를 입력 순서대로 반환한다. Python 3.11 이상에서는 구조화된 동시성 및 오류 전파 정책을 위해 `asyncio.TaskGroup`도 검토할 수 있다.
+
+| 방식 | 공통 목적 및 차이 |
+|---|---|
+| await | 비동기 작업 완료를 기다리고 결과를 받음 |
+| asyncio.gather | 여러 awaitable의 동시 진행 및 결과 수집 |
+| asyncio.TaskGroup | 작업 그룹 생명주기 관리, 실패 시 관련 작업 취소 등 |
+| Thread Pool | 블로킹 동기 함수를 다른 스레드에서 실행 |
+| Process Pool | 독립 프로세스에서 CPU 작업을 실행; IPC·메모리 비용 고려 |
+
+### 8.4. FastAPI의 스레드풀과 run_in_threadpool
+
+FastAPI의 일반 `def` 경로 함수는 스레드풀에서 실행되며 `async def` 경로 함수는 이벤트 루프에서 실행된다. 비동기 함수 안에서 블로킹 함수(예: `time.sleep()`, 동기 파일 I/O, 긴 추론)를 직접 호출하면 해당 이벤트 루프의 다른 작업까지 지연될 수 있다.
+
+~~~python
+from starlette.concurrency import run_in_threadpool
+
+async def run_prediction(image_path):
+    # predict_image는 이미 정의된 동기 추론 함수로 가정한다.
+    return await run_in_threadpool(predict_image, image_path)
+~~~
+
+교육용 폐렴 예측 서비스는 동기 CNN 추론을 `run_in_threadpool()`로 호출한 사례이다. 이를 통해 이벤트 루프가 추론 완료를 기다리는 동안 다른 요청을 처리할 수 있다. 단, 스레드풀은 계산량 자체를 줄이거나 모델의 스레드 안전성을 보장하지 않는다. 스레드풀 포화, CPU 경쟁, GPU 메모리, 공유 모델 상태 및 요청 제한은 별도로 관리한다. Python의 `asyncio.to_thread()`도 블로킹 함수를 스레드로 넘기는 방법이나 실행 환경과 스레드풀 관리 방식이 다를 수 있다.
+
+~~~mermaid
+sequenceDiagram
+    participant A as FastAPI async handler
+    participant T as Thread pool
+    participant M as CNN model
+    A->>T: await run_in_threadpool
+    T->>M: predict_image
+    Note over A: 다른 I/O 요청 처리 가능
+    M-->>T: 예측 결과
+    T-->>A: 결과 반환
+~~~
+
+참고: [Python asyncio Tasks](https://docs.python.org/3/library/asyncio-task.html), [FastAPI async](https://fastapi.tiangolo.com/async/), [Starlette Thread Pool](https://www.starlette.io/threadpool/).
+
+### 8.5. Middleware와 응답시간 측정
+
+Middleware(미들웨어)는 요청과 응답의 공통 처리 경로에서 로깅, CORS, 추적 ID, 보안 헤더, 처리시간 등을 처리하는 구성 요소이다. Dependency Injection이 개별 API에 필요한 DB 세션이나 인증 객체를 제공하는 것과 달리 미들웨어는 적용 범위 내의 HTTP 요청을 감싸는 방식이다.
+
+~~~python
+import time
+from fastapi import FastAPI, Request
+
+app = FastAPI()
+
+@app.middleware("http")
+async def add_process_time_header(request: Request, call_next):
+    start = time.perf_counter()
+    response = await call_next(request)
+    response.headers["X-Process-Time"] = str(
+        time.perf_counter() - start
+    )
+    return response
+~~~
+
+교육용 프로젝트에서는 비기능 요구사항(NFR)의 응답시간을 확인하기 위해 `X-Process-Time` 헤더를 사용하였다. 단위는 초이다. 스트리밍 응답에서는 이 값이 마지막 바이트 전송 완료 시간과 같지 않을 수 있다. 사용자 체감 응답시간은 네트워크·대기열·브라우저 렌더링까지 포함할 수 있으므로 측정 위치를 명시한다. 운영에서는 지표 집계(p95/p99), 로그 마스킹, 분산 추적을 추가로 고려한다.
+
+참고: [FastAPI Middleware](https://fastapi.tiangolo.com/tutorial/middleware/).
+
 ## 9. 인증, 인가 및 User API
 
 ### 9.1. 인증·인가·비밀번호 보호
@@ -617,6 +743,60 @@ async def get_me(current_user: CurrentUser):
 
 위 코드는 팀 구현 원리를 나타내는 발췌형 예시이며 전체 import와 의존성 구현은 생략하였다. 비밀번호 해시를 API 응답에 포함하지 않고, 권한 변경 및 계정 삭제의 영향을 검토해야 한다. 팀 명세: [5일차 User API](https://github.com/cmj172033/Oz_codingSchool/blob/dev/docs/5%EC%9D%BC%EC%B0%A8_USER_API_%EC%84%A4%EA%B3%84.md).
 
+### 9.4. JWT 발급 시각, 버전 및 무효화
+
+JWT 서명과 만료 시각을 검증하더라도 발급 후 계정 상태가 변경될 수 있다. 예를 들어 로그아웃 시 브라우저에서 토큰을 삭제하는 것만으로는 복사된 기존 access token이 만료 전에 사용되는 것을 막지 못한다.
+
+| 항목 | 역할 |
+|---|---|
+| sub (Subject) | 토큰의 주체 식별 |
+| exp (Expiration Time) | 만료 시각 |
+| iat (Issued At) | 발급 시각 |
+| jti (JWT ID) | 토큰 고유 식별자(선택) |
+| ver | 프로젝트가 정의한 사용자별 토큰 버전 Claim(표준 등록 Claim이 아님) |
+
+회고 기록에서는 계정 삭제 후 식별자가 재사용될 때 과거 토큰이 새 계정에 연결될 수 있는 위험을 확인하고 `iat`와 계정 생성 시각을 비교하는 검증을 적용하였다. 발급·생성 시각의 정밀도, UTC 기준 및 clock skew를 고려해야 하며, 계정 식별자 자체가 재사용되지 않도록 설계하는 것이 우선이다.
+
+`token_version`은 사용자 테이블에 정수를 보관하고 JWT 발급 시 해당 값을 Claim에 포함시키는 방식이다. 토큰 인증 시 DB의 현재 버전과 비교하며 로그아웃 또는 비밀번호 변경 때 원자적으로 증가시키면 이전 버전의 토큰을 무효화할 수 있다. 회고 기록상 8일차에 추가되었다.
+
+~~~mermaid
+sequenceDiagram
+    participant C as Client
+    participant A as Auth API
+    participant D as Database
+    C->>A: 로그인
+    A->>D: 현재 token_version 조회
+    D-->>A: 3
+    A-->>C: JWT ver=3
+    C->>A: 로그아웃
+    A->>D: token_version 원자적 증가
+    D-->>A: 4
+    A-->>C: 응답 및 refresh 쿠키 삭제
+    C->>A: 이전 JWT ver=3
+    A->>D: 현재 버전 조회
+    D-->>A: 4
+    A-->>C: 401 (버전 불일치)
+~~~
+
+| 무효화 방식 | 선택 기준 |
+|---|---|
+| 짧은 access token TTL | 구현 단순; 만료 전 즉시 무효화는 어려움 |
+| 사용자별 token_version | 전체 사용자 세션을 일괄 무효화; 인증 시 상태 조회 필요 |
+| jti 기반 denylist | 개별 토큰 무효화; 저장 공간 및 만료 정리 필요 |
+| 서버 세션 저장소 | 세션 단위 제어; 저장소 가용성 및 쿠키 보안 고려 |
+
+로그아웃 정책은 현재 기기만 종료할지 모든 세션을 종료할지 먼저 결정한다. refresh token도 버전·만료·서명을 검증해야 하며, 운영에서는 회전(rotation), 재사용 탐지 및 세션 단위 제어를 고려한다.
+
+### 9.5. 인증 갱신 및 첫 관리자 설정
+
+교육용 서비스의 명세와 회고 기록은 access token 30분, refresh token 7일(HttpOnly Cookie), 로그인 form의 `username` 필드에 이메일을 전달하는 방식을 사용한다. 이는 해당 프로젝트의 계약이며 범용 권장 만료시간은 아니다. 기존 password grant 형태의 로그인 예제를 신규 OAuth 설계의 모범으로 일반화하지 않는다.
+
+토큰 갱신 실패 시 로그아웃 요청에서 다시 401을 받아 갱신을 반복하는 오류를 막기 위해, 프론트는 로그인·갱신·로그아웃 요청 자체를 자동 갱신 대상에서 제외하고 재시도 횟수를 제한한다. 로그아웃은 이미 종료된 세션에도 안전하게 호출할 수 있도록 설계할 수 있다. 인증되지 않은 요청이 다른 사용자의 토큰 버전을 변경할 수 있어서는 안 된다.
+
+첫 관리자 계정은 초기 배포 시 seed 또는 제한된 관리자 CLI로 생성할 수 있다. 실습용 SQLite에서 직접 권한 값을 수정할 경우 SQLAlchemy Enum의 이름/값 저장 방식에 따라 실제 DB 표현을 확인해야 한다. WHERE 조건 누락, 권한 상승 우회, 운영 DB 직접 변경을 방지한다. 일반 가입자는 승인 전 제한된 권한을 부여받도록 설계할 수 있다.
+
+참고: [RFC 7519 JSON Web Token](https://www.rfc-editor.org/rfc/rfc7519), [OWASP Session Management](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html).
+
 ## 10. 환자 관리, 진료기록 및 파일 업로드
 
 ### 10.1. 비즈니스 로직의 구현
@@ -683,6 +863,43 @@ flowchart TD
 실제 의료 서비스는 보존 의무, 정보주체 권리, 감사 추적 및 접근 제어를 별도로 검토해야 한다. 교육용 코드에서 적용한 정책을 실제 의료기관의 운영 규칙으로 일반화할 수 없다.
 
 팀 명세: [6일차 환자 관리·진료기록 API](https://github.com/cmj172033/Oz_codingSchool/blob/dev/docs/6%EC%9D%BC%EC%B0%A8_%ED%99%98%EC%9E%90%EA%B4%80%EB%A6%AC_API_%EC%84%A4%EA%B3%84.md)
+
+### 10.5. 파일 저장과 DB 트랜잭션의 일관성
+
+DB 트랜잭션과 파일 시스템의 쓰기는 서로 다른 자원이다. DB `rollback()`이 파일을 자동으로 삭제하지 않으므로 파일 저장 후 DB commit에 실패하면 DB 참조 없이 파일만 남는 Orphan File(고아 파일)이 발생할 수 있다.
+
+회고 기록의 진료기록 등록 흐름은 권한 확인, 입력 검증, 환자 존재 확인, 차트 번호 중복 확인, 실제 이미지 검증, 파일 저장, 진료기록 및 이미지 메타데이터 저장 순서이다. DB 확정 전 실패 시 rollback 및 해당 요청에서 생성한 파일 정리 작업을 수행하는 형태이다.
+
+~~~mermaid
+sequenceDiagram
+    participant C as Client
+    participant A as API
+    participant F as File storage
+    participant D as Database
+    C->>A: multipart/form-data
+    A->>A: 인증 및 파일·입력 검증
+    A->>D: 환자 및 차트 번호 확인
+    A->>F: 고유 이름으로 이미지 저장
+    A->>D: 진료기록과 이미지 정보 저장
+    alt DB commit 성공
+        D-->>A: 저장 완료
+        A-->>C: 201 Created
+    else DB commit 확정 전 실패
+        A->>D: rollback
+        A->>F: 해당 요청의 신규 파일 정리
+        A-->>C: 오류 응답
+    end
+~~~
+
+| 고려 사항 | 이유 |
+|---|---|
+| UNIQUE 제약 | 사전 중복 조회만으로는 동시 요청 간 경쟁 상태를 방지할 수 없음 |
+| 실제 파일 검증 | 확장자 또는 Content-Type만으로 파일 안전성을 보장할 수 없음 |
+| 파일 경로 및 크기 제한 | 경로 조작, 저장 공간 고갈 등 방지 |
+| 보상 작업 및 정리 재시도 | DB와 파일 시스템 사이의 원자성을 자동 보장할 수 없음 |
+| commit 결과 불명확 시 재확인 | 실제 commit 성공 여부를 확인하지 않고 파일을 삭제하면 정상 기록이 손상될 수 있음 |
+
+이는 보상 작업(Compensating Action)의 예시이다. 장기적인 운영에서는 임시 업로드 상태, 정리 작업의 재시도, 정합성 검사, 모니터링 및 보존 정책을 고려한다. 환자 이미지 등 민감한 파일은 인증 없이 공개 정적 파일로 제공하지 않는다.
 
 ## 11. AI Model Serving과 모델 평가
 
@@ -798,7 +1015,7 @@ Python의 `None`은 JSON의 `null`로 변환되며 빈 문자열 `""`과 구별�
 | Specificity | TN / (TN + FP) = 90 / 234 = 38.46% | 별도 비교 지표 |
 | Precision | TP / (TP + FP) = 383 / 527 = 72.68% | 별도 비교 지표 |
 
-민감도가 높더라도 위양성률이 높으면 정확도·특이도가 낮을 수 있다. 팀 문서에는 다른 평가 세트에서 측정한 결과도 있어 데이터셋과 판정 규칙을 반드시 명시해야 한다. 모델의 출력 점수는 보정된 임상 확률이 아닐 수 있으며 모델 평가와 실제 환자 대상 임상적 유효성은 구분한다.
+민감도가 높더라도 위양성률이 높으면 정확도·특이도가 낮을 수 있다. 별도 평가 기록과의 수치 차이가 있어 데이터셋, 모델 버전 및 판정 규칙을 반드시 명시해야 한다(11.6절 참고). 모델의 출력 점수는 보정된 임상 확률이 아닐 수 있으며 모델 평가와 실제 환자 대상 임상적 유효성은 구분한다.
 
 | 평가 영역 | 지표 예시 | 목적 |
 |---|---|---|
@@ -808,6 +1025,19 @@ Python의 `None`은 JSON의 `null`로 변환되며 빈 문자열 `""`과 구별�
 | 임상 유효성 | 외부 검증, 대상군 성능, 임상 워크플로 검증 | 실제 의료 사용의 근거 |
 
 팀의 7일차 문서는 API 응답시간 요구사항과 모델 평가 요구사항을 별도로 다루며, 모델 목표 일부는 미달한 것으로 기록한다. [12/08 모델 서빙 학습 기록](https://github.com/vancouver1126/TIL/blob/main/2026-12-08-fastapi-model-serving.md), [팀 7일차 예측 API 설계](https://github.com/cmj172033/Oz_codingSchool/blob/dev/docs/7%EC%9D%BC%EC%B0%A8_%ED%8F%90%EB%A0%B4%EC%98%88%EC%B8%A1_API_%EC%84%A4%EA%B3%84.md)
+
+### 11.6. 평가 기록의 불일치 및 서비스 성능 측정 사례
+
+별도의 12월 10일 프로젝트 회고 문서에서는 Kaggle test 이미지 624장 평가에 대해 Recall 80.00%, Accuracy 79.49%가 기록되어 있다. 앞 절의 평가 기록과 수치가 다르므로 동일 실험으로 합치거나 한쪽을 최신 정답으로 단정하지 않는다.
+
+| 출처 구분 | Recall | Accuracy | 해석 |
+|---|---:|---:|---|
+| 기존 학습 가이드의 혼동행렬 기록 | 98.21% | 75.80% | Recall 목표 충족, Accuracy 미달 |
+| 12/10 프로젝트 회고의 평가 기록 | 80.00% | 79.49% | 두 목표 미달로 기록 |
+
+두 기록의 정확한 모델 가중치 버전, 데이터 분할·전처리, 클래스 인덱스, 판정 임계값, 평가 스크립트 커밋 및 실행 결과는 대조가 필요하다. 두 기록 모두 표본 수가 624장이므로 서로 다른 데이터셋이라는 사실은 확정할 수 없다. 혼동행렬을 제공하지 않은 두 번째 기록에 대해 임의로 TP/FP를 역산하여 추가하지 않는다.
+
+회고 문서에는 새 예측 최대 0.0147초, 결과 재사용 0.0040초, 통합 테스트 10/10 통과가 보고되어 있다. 해당 측정 환경·샘플·부하 범위에서 기록된 수치이며 동시 사용자 부하, 운영 SLA 및 임상 성능을 입증하지 않는다. 이 문서 보완 과정에서 재실행하거나 독립 검증한 수치는 아니다.
 
 ## 12. Frontend 통합 및 테스트
 
@@ -899,6 +1129,36 @@ const genderLabel = patient.gender === "male" ? "남성"
 | Contract Test | OpenAPI 기반 검증 등 | 소비자와 제공자의 데이터 계약 유지 |
 
 Swagger UI는 OpenAPI 명세를 바탕으로 요청을 실행할 수 있는 인터페이스이며 테스트 자동화 도구의 완전한 대체재가 아니다. OpenAPI는 API 계약의 표준 형식이고 Swagger UI는 이를 표시하는 도구이다. 실제 브라우저 개발자 도구의 Network 탭에서 요청 주소, HTTP method, Status, Request Payload, Response를 확인하면 프론트 오류와 백엔드 오류를 분리할 수 있다. 토큰 및 민감 정보는 캡처에서 제거한다.
+
+### 12.5. 실제 프로젝트에서 확인된 계약 불일치와 보안 개선
+
+기존 화면이 이미 제공된 경우 API 명세는 화면의 기대 동작과 서버의 실제 동작을 함께 검증해야 한다. 회고 문서의 문제와 해결 방향을 일반화하면 다음과 같다.
+
+| 문제 | 대응 또는 설계 기준 |
+|---|---|
+| 로그인 방식 불일치 | JSON과 form 요청 방식의 차이를 확인하고 API 계약 통일 |
+| 응답 키 불일치 | message/detail 등 오류 형식을 일관되게 정의 |
+| 현재 비밀번호 불일치와 정책 위반 혼동 | 프로젝트에서 403과 400을 구분; 범용 필수 규칙은 아님 |
+| 빈 PATCH 및 허용하지 않은 필드 | 각각 400, 422로 처리한 프로젝트 계약; 스키마에서 수정 가능 필드 제한 |
+| 차트 번호 중복 | 409 처리 및 DB 유일성 제약 검토 |
+| 사용자 탈퇴와 의료기록 보존 | 업로더 참조를 SET NULL로 변경하고 기록 보존 정책 별도 적용 |
+| 토큰 갱신·로그아웃 반복 | 재시도 횟수 제한 및 인증 엔드포인트 예외 처리 |
+| 예측 버튼 연속 클릭 | 버튼 잠금·진행 표시와 서버 측 중복 요청 방지 |
+| 시간 표시 불일치 | 저장 기준(예: UTC)과 화면 표시 타임존 분리 |
+| HTML에 사용자 입력 삽입 | 안전한 DOM API, 출력 인코딩 또는 검증된 sanitizer 사용 |
+
+XSS(Cross-Site Scripting)는 신뢰하지 않는 데이터가 실행 가능한 스크립트로 해석되는 문제이며 CORS(Cross-Origin Resource Sharing)는 브라우저의 cross-origin 요청/응답 접근 정책이다. CORS가 XSS를 차단하거나 서버 인증을 대체하지는 않는다. CSRF(Cross-Site Request Forgery)는 사용자의 인증 정보가 자동으로 포함되는 요청을 악용하는 문제로, 쿠키 기반 인증에서 별도의 방어가 필요하다.
+
+~~~javascript
+// 신뢰하지 않는 값을 문자열로 표시하는 학습 예시
+const name = document.querySelector("#patientName");
+name.textContent = patient.name;
+// innerHTML에 환자 입력값을 그대로 연결하지 않는다.
+~~~
+
+통합 테스트에서는 UI 결과만 확인하지 않고 개발자 도구 Network의 실제 method, URL, 응답 코드·본문도 대조한다. 테스트 데이터에는 실제 환자 정보와 인증 토큰을 포함하지 않는다.
+
+참고: [OWASP XSS Prevention](https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html), [MDN CORS](https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CORS).
 
 ## 13. LLM, 토큰 및 로컬 추론
 
@@ -1013,6 +1273,20 @@ if len(context) > 2 * MAX_HISTORY + 2:
 ```
 
 이는 대화 횟수 기준이며 정확한 토큰 제한은 보장하지 않는다. 실제 토큰 계산에는 모델에 전달되는 전체 채팅 템플릿을 반영해야 한다.
+
+### 13.5. Context와 장기 Memory
+
+Context는 현재 추론 요청에 모델이 참고할 수 있는 입력 정보이고, 장기 Memory는 여러 세션에 걸쳐 저장하고 선택적으로 검색·활용하는 정보이다. 모델 가중치, 대화 기록, KV cache, 외부 메모리 저장소는 서로 다른 구성 요소이다.
+
+| 구성 요소 | 의미 |
+|---|---|
+| 대화 이력 | user/assistant 메시지의 기록 |
+| Context Window | 한 추론에서 처리할 수 있는 토큰 범위 |
+| 장기 Memory | 사용자 또는 업무 정보의 지속 저장 및 필요 시 검색 |
+| KV Cache | 추론 중 이전 토큰의 K/V 연산 재사용 |
+| RAG | 외부 자료를 검색하여 관련 정보를 현재 입력으로 제공 |
+
+대화 이력을 전역 리스트 하나로 저장하면 다중 사용자 간 정보 유출 및 동시성 문제가 생긴다. 사용자·대화 ID 단위의 저장, 접근 권한, 이력 만료 및 삭제 정책을 분리하고, 요약이나 검색으로 필요한 맥락을 구성한다. 장기 Memory가 반드시 모든 기록을 그대로 모델에 넣는 것을 의미하지 않는다.
 
 ## 14. LLM API, Structured Outputs 및 Streaming
 
@@ -1139,6 +1413,84 @@ curl -N -X POST http://127.0.0.1:8000/chat-gpt \
 | gRPC Streaming | RPC 기반 스트림 | 서비스 간 typed streaming, 클라이언트 호환 고려 |
 
 SSE는 `text/event-stream` 형식과 `data:` 및 빈 줄 등 이벤트 프레이밍을 사용한다. 브라우저 `EventSource`는 일반적으로 GET 요청으로 연결하므로 POST `/chat-gpt`의 SSE 응답을 읽으려면 `fetch()`와 ReadableStream 및 이벤트 파싱 등을 사용한다. WebSocket을 사용하는 것이 항상 더 현대적이거나 효율적인 것은 아니며 필요한 방향성 및 연결 운영 비용에 따라 선택한다. [MDN SSE](https://developer.mozilla.org/en-US/docs/Web/API/Server-sent_events/Using_server-sent_events), [MDN WebSocket](https://developer.mozilla.org/en-US/docs/Web/API/WebSockets_API)
+
+### 14.6. Generator 생명주기와 StopIteration
+
+~~~python
+def token_generator():
+    yield "A"
+    yield "B"
+    yield "C"
+
+gen = token_generator()
+print(next(gen))  # A
+print(next(gen))  # B
+print(next(gen))  # C
+try:
+    next(gen)
+except StopIteration:
+    print("생성 완료")
+~~~
+
+Generator 함수 호출은 실행 상태를 가진 iterator를 만들고, `next()`는 다음 yield까지 실행한다. 모든 값이 소진되면 `StopIteration`으로 종료를 알린다. 일반적인 for 문은 이를 처리하며, async generator에는 `anext()`와 `StopAsyncIteration`이 대응한다. StreamingResponse는 iterator/async iterator를 소비하여 데이터를 순차 전송한다. 토큰 하나와 네트워크 청크 하나가 반드시 일대일 대응하는 것은 아니다.
+
+### 14.7. TTFT와 LLM 서빙 성능
+
+| 지표 | 정의 |
+|---|---|
+| TTFT (Time To First Token) | 요청 시작에서 최초 출력 토큰까지의 시간 |
+| TPOT (Time Per Output Token) | 첫 토큰 이후 출력 토큰당 평균 시간(측정 규칙 명시) |
+| TPS (Tokens Per Second) | 단위 시간당 토큰 생성량; 요청별 또는 시스템 전체 구분 |
+| E2E Latency | 요청 시작에서 전체 응답 완료까지의 시간 |
+| Throughput | 단위 시간당 처리한 요청 또는 토큰 수 |
+
+예를 들어 1초에 첫 토큰을 받고 그 후 4초 동안 20개 토큰을 추가 생성하면, 이후 토큰 기준 TPOT는 0.2초, 생성 속도는 5 tokens/s이다. 전체 지연은 약 5초이다. 이 수치는 설명용 가상값이다.
+
+Streaming은 첫 결과를 사용자에게 일찍 전달하는 방식이며 총 연산량이나 E2E Latency가 반드시 줄어들지는 않는다. Batch inference(여러 요청 묶기)와 non-streaming 응답(한 번에 결과 전송)은 서로 다른 개념이다. 대기열, prefill/decode, 네트워크 및 측정 위치를 고려한다.
+
+### 14.8. Streaming 이후 최종 Structured Output 처리
+
+앞의 스트리밍 예시는 생성 중 delta를 전달한다. 생성이 완료된 뒤 SDK가 제공하는 최종 파싱 결과를 별도 이벤트로 전송하면 화면의 실시간 표시와 최종 구조화 데이터 저장을 구분할 수 있다. 다음은 앞 절의 `event_generator()` 내부를 확장하는 예시이며 `client`, `OpenAIResponse`, `user_prompt`, `json`은 앞 절과 같이 정의되어 있다고 가정한다.
+
+~~~python
+async def event_generator():
+    async with client.responses.stream(
+        model="gpt-4.1-mini",
+        input=user_prompt,
+        text_format=OpenAIResponse,
+    ) as stream:
+        async for event in stream:
+            if event.type == "response.output_text.delta":
+                data = json.dumps({"delta": event.delta}, ensure_ascii=False)
+                yield f"event: delta\ndata: {data}\n\n"
+
+        final_response = await stream.get_final_response()
+        parsed = final_response.output_parsed
+        if final_response.status == "completed" and parsed is not None:
+            data = parsed.model_dump_json()
+            yield f"event: final\ndata: {data}\n\n"
+        else:
+            data = json.dumps({"detail": "구조화 응답을 얻지 못했다."})
+            yield f"event: incomplete\ndata: {data}\n\n"
+~~~
+
+~~~mermaid
+sequenceDiagram
+    participant C as Client
+    participant F as FastAPI
+    participant O as OpenAI API
+    C->>F: POST /chat-gpt
+    F->>O: responses.stream
+    loop 생성 중
+        O-->>F: output_text.delta
+        F-->>C: SSE delta
+    end
+    O-->>F: 최종 응답
+    F->>F: 상태 확인 및 output_parsed 추출
+    F-->>C: final 또는 incomplete 이벤트
+~~~
+
+완성된 객체가 없거나 응답이 거절·중단될 수 있으므로 None 및 상태를 확인한다. 실제 운영에서는 네트워크 예외, 취소 및 SDK 버전별 동작을 추가 처리하고 스트림이 시작된 뒤 HTTP 상태 코드 변경이 제한되는 점을 고려한다. 이 코드는 실습 API의 호출을 재현한 예시이며 실제 OpenAI API 호출을 수행하지 않았다. `/chat` 또는 `/chats` 등 경로는 실제 실행 코드와 일치시켜야 한다.
 
 ## 15. 동시성, Queue 및 확장 가능한 추론
 
@@ -1361,6 +1713,49 @@ uv run fastapi run app/main.py
 ```
 
 Bash는 여전히 CI, 컨테이너 build, 서버 운영 및 분석 파이프라인에 사용되는 도구이다. 복잡한 데이터 처리·오류 분기·테스트가 필요하면 Python 등으로 로직을 분리할 수 있다. 단순한 자동화가 항상 더 큰 도구로 대체될 필요는 없다.
+
+### 16.6. Docker Container Lifecycle 및 관리 명령어
+
+Image는 컨테이너를 생성하는 읽기 전용 기반이며 컨테이너는 실행 상태 및 쓰기 가능한 계층을 가진다. 컨테이너는 실행 중이거나 정지된 상태일 수 있다.
+
+~~~mermaid
+stateDiagram-v2
+    [*] --> Image: docker pull
+    Image --> Running: docker run
+    Running --> Exited: docker stop 또는 프로세스 종료
+    Exited --> Running: docker start
+    Exited --> Removed: docker rm
+    Removed --> [*]
+~~~
+
+| 명령어 | 역할 |
+|---|---|
+| docker pull python:3.10-slim | 이미지 다운로드 |
+| docker image ls | 로컬 이미지 목록 |
+| docker run | 새 컨테이너 생성 및 실행 |
+| docker ps | 실행 중인 컨테이너 조회 |
+| docker ps -a | 정지 상태를 포함한 컨테이너 조회 |
+| docker stop | 실행 중인 컨테이너 정지 |
+| docker start | 기존 정지 컨테이너 시작 |
+| docker start -ai | 기존 컨테이너 시작 및 입출력 연결 |
+| docker exec | 실행 중인 컨테이너에서 추가 명령 실행 |
+| docker logs | 컨테이너 로그 조회 |
+| docker rm | 정지 컨테이너 제거 |
+| docker rmi | 이미지 제거 |
+
+~~~bash
+docker pull python:3.10-slim
+docker run -it --name python-study python:3.10-slim bash
+# 컨테이너 내부에서 python --version 실행 후 exit
+docker ps -a
+docker start -ai python-study
+# 다시 exit 후, 학습용 컨테이너만 제거
+docker rm python-study
+~~~
+
+`docker run --rm`은 종료 시 컨테이너를 자동 제거한다. 이후 `docker start`로 그 컨테이너를 재시작할 수 없다. 컨테이너가 제거되면 쓰기 계층의 데이터도 사라질 수 있으므로 지속 보관 데이터는 Volume 또는 Bind Mount 등을 이용한다. 이미지 삭제와 컨테이너 삭제는 서로 다른 작업이다. 로컬 실습에서는 네이티브 ARM64 호환 이미지 선택을 우선 검토한다.
+
+참고: [Docker CLI reference](https://docs.docker.com/reference/cli/docker/), [Docker Volumes](https://docs.docker.com/engine/storage/volumes/).
 
 ## 17. 재현 실습: 최소 CRUD API
 
@@ -1722,6 +2117,20 @@ flowchart TD
 - [ ] Git 작업 브랜치 생성, commit, push, PR, merge 흐름을 수행한다.
 - [ ] 장시간 작업에서 Queue, Worker, 재시도 및 상태 관리가 필요한 이유를 설명한다.
 
+**심화 복습 항목**
+
+- [ ] 코루틴 호출, await, gather, 이벤트 루프의 관계를 설명한다.
+- [ ] run_in_threadpool과 모델의 동시 추론 안전성을 구분한다.
+- [ ] Middleware를 이용한 응답시간 측정의 범위를 설명한다.
+- [ ] JWT의 iat 및 token_version, 로그아웃 무효화 정책을 설명한다.
+- [ ] DB rollback과 파일 정리 작업이 별개인 이유를 설명한다.
+- [ ] XSS, CORS, CSRF의 목적과 차이를 설명한다.
+- [ ] Generator의 next 및 StopIteration, TTFT와 TPOT를 설명한다.
+- [ ] 대화 context, 장기 memory, KV cache의 차이를 설명한다.
+- [ ] 스트리밍 delta와 최종 parsed 객체를 구분한다.
+- [ ] Docker run/start/stop/exec/rm의 차이를 설명한다.
+- [ ] 모델 평가 기록을 비교할 때 데이터·가중치·평가 조건을 검증한다.
+
 ### 19.5. 핵심 용어 요약
 
 | 약어 | Full Name | 핵심 의미 |
@@ -1795,4 +2204,6 @@ AI 추론을 서비스에 포함할 때는 예측 정확도뿐 아니라 모델 
 
 > **문서 범위:** 프로젝트 기록, 학습 자료 및 공개 기술 문서를 참고해 학습 내용과 비교 정보를 통합하였다. 실행 환경에 의존하는 코드는 실제 설치 버전과 데이터에 맞춰 조정해야 한다. 모든 외부 기술의 시장 채택률을 조사하거나 팀 서비스의 전체 실행 검증을 다시 수행한 것은 아니다. 실제 API 키, 비밀번호, 환자 개인정보는 포함하지 않았다.
 
-**검증 기록:** Markdown의 20개 장, 코드 펜스의 짝 및 Python 코드 블록 19개의 AST 구문을 확인하였다. 현재 검증 환경에 `aiosqlite`가 설치되어 있지 않아 17장의 CRUD API 및 pytest 예제는 실행하지 않았다. 외부 API 호출, 실제 모델 추론, Docker 컨테이너 실행 및 GitHub Mermaid 렌더링 역시 재검증하지 않았다.
+**초판 검증 기록:** Markdown의 20개 장, 코드 펜스의 짝 및 Python 코드 블록 19개의 AST 구문을 확인하였다. 현재 검증 환경에 `aiosqlite`가 설치되어 있지 않아 17장의 CRUD API 및 pytest 예제는 실행하지 않았다. 외부 API 호출, 실제 모델 추론, Docker 컨테이너 실행 및 GitHub Mermaid 렌더링 역시 재검증하지 않았다.
+
+**보완 기록(2026-12-10):** 별도 프로젝트 회고 자료(`1210_project_review_KR.md`, 2026-12-10 작성)를 바탕으로 실제 구현 및 오류 대응 사례와 심화 기술 개념을 추가하였다. 해당 자료에 기록된 성능 측정치는 출처별로 구분하였으며 원시 평가 결과 및 실행 환경을 재검증하지 않았다. 새 코드와 다이어그램은 학습용 예시이며 실제 서버·API·Docker 실행을 다시 검증한 것은 아니다. 개인별 담당 업무, 이름 및 내부 PR 이력은 추가하지 않았다.
