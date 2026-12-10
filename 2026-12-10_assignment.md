@@ -2202,8 +2202,3 @@ AI 추론을 서비스에 포함할 때는 예측 정확도뿐 아니라 모델 
 | OpenAI / Streaming | [Responses API Migration](https://developers.openai.com/api/docs/guides/migrate-to-responses), [Structured Outputs](https://developers.openai.com/api/docs/guides/structured-outputs), [Streaming](https://developers.openai.com/api/docs/guides/streaming-responses), [MDN SSE](https://developer.mozilla.org/en-US/docs/Web/API/Server-sent_events/Using_server-sent_events), [MDN WebSocket](https://developer.mozilla.org/en-US/docs/Web/API/WebSockets_API) |
 | Infra / Operations | [Docker](https://docs.docker.com/), [Docker Containers](https://docs.docker.com/get-started/docker-concepts/the-basics/what-is-a-container/), [Mac 설치](https://docs.docker.com/desktop/setup/install/mac-install/), [Celery](https://docs.celeryq.dev/en/main/getting-started/first-steps-with-celery.html), [Redis](https://redis.io/docs/latest/develop/), [GitHub Actions](https://docs.github.com/en/actions/tutorials/build-and-test-code/python), [Nextflow Containers](https://docs.seqera.io/nextflow/container) |
 
-> **문서 범위:** 프로젝트 기록, 학습 자료 및 공개 기술 문서를 참고해 학습 내용과 비교 정보를 통합하였다. 실행 환경에 의존하는 코드는 실제 설치 버전과 데이터에 맞춰 조정해야 한다. 모든 외부 기술의 시장 채택률을 조사하거나 팀 서비스의 전체 실행 검증을 다시 수행한 것은 아니다. 실제 API 키, 비밀번호, 환자 개인정보는 포함하지 않았다.
-
-**초판 검증 기록:** Markdown의 20개 장, 코드 펜스의 짝 및 Python 코드 블록 19개의 AST 구문을 확인하였다. 현재 검증 환경에 `aiosqlite`가 설치되어 있지 않아 17장의 CRUD API 및 pytest 예제는 실행하지 않았다. 외부 API 호출, 실제 모델 추론, Docker 컨테이너 실행 및 GitHub Mermaid 렌더링 역시 재검증하지 않았다.
-
-**보완 기록(2026-12-10):** 별도 프로젝트 회고 자료(`1210_project_review_KR.md`, 2026-12-10 작성)를 바탕으로 실제 구현 및 오류 대응 사례와 심화 기술 개념을 추가하였다. 해당 자료에 기록된 성능 측정치는 출처별로 구분하였으며 원시 평가 결과 및 실행 환경을 재검증하지 않았다. 새 코드와 다이어그램은 학습용 예시이며 실제 서버·API·Docker 실행을 다시 검증한 것은 아니다. 개인별 담당 업무, 이름 및 내부 PR 이력은 추가하지 않았다.
